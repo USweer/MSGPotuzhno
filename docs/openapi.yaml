@@ -1,0 +1,249 @@
+openapi: "3.0.3"
+info:
+  title: Messenger Potuzhno API
+  version: "1.0.0"
+  description: Secure E2E encrypted messenger API
+
+servers:
+  - url: http://localhost:8080
+    description: Local dev
+
+paths:
+  /api/register:
+    post:
+      summary: Register a new user
+      tags: [Auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, display_name]
+              properties:
+                username:
+                  type: string
+                  minLength: 3
+                  maxLength: 32
+                display_name:
+                  type: string
+                  maxLength: 64
+      responses:
+        "201":
+          description: User created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+        "409":
+          description: Username already taken
+
+  /api/login:
+    post:
+      summary: Login via WebAuthn (simplified)
+      tags: [Auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, credential]
+              properties:
+                username:
+                  type: string
+                credential:
+                  type: string
+                  description: Base64-encoded WebAuthn assertion
+      responses:
+        "200":
+          description: Login successful
+          headers:
+            Set-Cookie:
+              description: httpOnly refresh token cookie
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+        "401":
+          description: Invalid credentials
+
+  /api/devices:
+    post:
+      summary: Register a device with its public key
+      tags: [Devices]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [device_name, public_key]
+              properties:
+                device_name:
+                  type: string
+                public_key:
+                  type: string
+                  description: Base64-encoded ECDH public key (P-256)
+      responses:
+        "201":
+          description: Device registered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Device"
+
+  /api/users/{userId}/keys:
+    get:
+      summary: Get public keys for a user's devices
+      tags: [Devices]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: List of device public keys
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/DeviceKey"
+
+  /api/messages:
+    post:
+      summary: Send an encrypted message
+      tags: [Messages]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [conversation_id, ciphertext, iv, sender_device_id]
+              properties:
+                conversation_id:
+                  type: string
+                  format: uuid
+                ciphertext:
+                  type: string
+                  description: Base64-encoded AES-GCM ciphertext
+                iv:
+                  type: string
+                  description: Base64-encoded IV
+                sender_device_id:
+                  type: string
+                  format: uuid
+      responses:
+        "201":
+          description: Message stored
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+
+  /api/conversations/{conversationId}/messages:
+    get:
+      summary: Get encrypted messages for a conversation
+      tags: [Messages]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: conversationId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 50
+        - name: before
+          in: query
+          description: Cursor for pagination (message ID)
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: List of encrypted messages
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Message"
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    AuthResponse:
+      type: object
+      properties:
+        user_id:
+          type: string
+          format: uuid
+        access_token:
+          type: string
+        expires_in:
+          type: integer
+
+    Device:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        device_name:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+
+    DeviceKey:
+      type: object
+      properties:
+        device_id:
+          type: string
+          format: uuid
+        public_key:
+          type: string
+
+    Message:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        conversation_id:
+          type: string
+          format: uuid
+        sender_id:
+          type: string
+          format: uuid
+        ciphertext:
+          type: string
+        iv:
+          type: string
+        created_at:
+          type: string
+          format: date-time

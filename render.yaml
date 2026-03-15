@@ -1,0 +1,22 @@
+version: "1"
+services:
+  - type: web
+    name: "messenger-potuzhno-api"
+    env: docker
+    dockerfilePath: server/Dockerfile
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: messenger-db
+          property: connectionString
+      - key: LISTEN_ADDR
+        value: ":8080"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: CORS_ORIGINS
+        value: "*"
+  
+databases:
+  - name: messenger-db
+    databaseName: messenger
+    user: potuzhno

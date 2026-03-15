@@ -1,0 +1,41 @@
+version: '3.8'
+
+services:
+  backend:
+    build: ./server
+    ports:
+      - "8080:8080"
+    environment:
+      - LISTEN_ADDR=:8080
+      - DATABASE_URL=postgres://potuzhno:potuzhno_pass@db:5432/messenger?sslmode=disable
+      - JWT_SECRET=super_secret_production_key_123
+      - CORS_ORIGINS=*
+      - PUBLIC_URL=http://localhost:5173
+      # SMTP_HOST=smtp.gmail.com
+      # SMTP_PORT=587
+      # SMTP_USER=your_email@gmail.com
+      # SMTP_PASS=your_app_password
+      # SMTP_FROM=your_email@gmail.com
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:15-alpine
+    environment:
+      - POSTGRES_USER=potuzhno
+      - POSTGRES_PASSWORD=potuzhno_pass
+      - POSTGRES_DB=messenger
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/migrations:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U potuzhno -d messenger"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  pgdata:
